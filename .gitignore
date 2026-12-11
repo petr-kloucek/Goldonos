@@ -1,0 +1,11 @@
+# Local game data, credentials and diagnostic exports are never source code.
+WTF/
+SavedVariables/
+*.lua.bak
+GoldonosDB*
+*.log
+*.zip
+.env
+.env.*
+local/
+exports/
