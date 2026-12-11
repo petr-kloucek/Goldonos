@@ -1,7 +1,7 @@
 local dir=arg[1] or 'Goldonos'; local n=0
 local function check(x,label) assert(x,label); n=n+1; print('PASS '..label) end
 local frames, calls={},0; local clock=1796990000; local combat=false; local build='71346'; local name='Alpha'; local linked=false; local shown=true; local restricted={}
-local methods={}; local function widget() return setmetatable({scripts={}},{__index=methods}) end
+local fonts={}; local methods={}; local function widget() return setmetatable({scripts={}},{__index=methods}) end
 for _,k in ipairs({'SetSize','SetPoint','SetFrameStrata','EnableMouse','SetMovable','RegisterForDrag','StartMoving','StopMovingOrSizing','SetAllPoints','SetColorTexture','SetWidth','SetJustifyH','SetJustifyV','SetAutoFocus','ClearFocus','HighlightText','SetMultiLine','SetFontObject','SetMaxLetters','SetScrollChild','SetCursorPosition','SetFocus'}) do methods[k]=function() end end
 function methods:SetScript(event,fn) self.scripts[event]=fn end
 function methods:RegisterEvent(event) self.event=event end
@@ -12,15 +12,18 @@ function methods:Show() self.shown=true end
 function methods:Hide() self.shown=false end
 function methods:IsShown() return self.shown end
 function methods:CreateTexture() return widget() end
-function methods:CreateFontString() return widget() end
+function methods:CreateFontString() local f=widget(); fonts[#fonts+1]=f; return f end
 function CreateFrame(kind,_,parent,template) local f=widget(); f.kind=kind; f.template=template; frames[#frames+1]=f; return f end
 UIParent=widget(); GameFontHighlightSmall=widget(); SlashCmdList={}
 function GetBuildInfo() return '1.60.1',build,'Dec 9 2026',16001 end
 function issecretvalue(v) return v==restricted end
 function InCombatLockdown() return combat end
 function GetServerTime() return clock end
-function UnitName(unit) assert(unit=='player'); return name end
-function GetRealmName() return 'Realm' end
+local surname='Tester'; local region=2; local identityCalls=0
+function UnitNameUnmodified(unit) assert(unit=='player'); identityCalls=identityCalls+1; return name,surname end
+function GetCurrentRegion() return region end
+function GetRealmName() calls=calls+1; error('Realm API must not be used') end
+GetNormalizedRealmName=GetRealmName; GetRealmID=GetRealmName; UnitName=GetRealmName
 function UnitFactionGroup(unit) assert(unit=='player'); return 'Alliance' end
 function UnitLevel(unit) assert(unit=='player'); return 60 end
 function GetMoney() return 123456 end
@@ -42,7 +45,7 @@ local codec=G.trackerCodec; local cap=G.trackerCapture
 local function step(fn) clock=clock+5; return pcall(fn) end
 local function rows() return GoldonosTrackerDB.rows end
 local function count(t) local i=0; for _ in pairs(t) do i=i+1 end; return i end
-local function find(kind,who) for _,v in pairs(rows()) do local _,_,t=codec.parse(v); if t[1]==kind and t[2]==(who or name) then return t end end end
+local function find(kind,who) for _,v in pairs(rows()) do local _,_,t=codec.parse(v); if t[1]==kind and t[2]==(who or (name..' '..surname)) then return t end end end
 check(count(rows())==0 and calls==0 and bagReads==0 and recipesRead==0,'no automatic capture or probes invoked')
 check(step(cap.character) and find('C')[7]=='123456','character capture gold copper')
 check(not pcall(cap.skills),'manual capture cooldown enforced')
@@ -75,9 +78,37 @@ check(codec.export(codec.merge(merged,codec.decode(original)))==combined,'older 
 check(codec.export(codec.merge(merged,merged))==combined,'duplicate import idempotent')
 name='Alpha'; function GetMoney() return 222222 end; check(step(cap.character),'newer capture'); local latest=codec.export(rows()); check(codec.export(codec.merge(codec.decode(latest),codec.decode(combined)))==latest,'newer character wins independently')
 SlashCmdList.GOLDONOS(''); local tracker=frames[3]; check(tracker.shown,'tracker slash opens panel'); local function click(label) for _,f in ipairs(frames) do if f.text==label and f.scripts.OnClick then f.scripts.OnClick(); return end end; error('button not found: '..label) end
-click('Professions'); click('Recipes'); click('Bags'); click('Characters'); click('Next'); click('Prev'); check(calls==0,'tabs and pages do not invoke prohibited probes')
+click('Professions'); click('Recipes'); click('Bags'); click('Characters'); click('Next page'); click('Prev page'); check(calls==0,'tabs and pages do not invoke prohibited probes')
 click('Export'); local edit; for _,f in ipairs(frames) do if f.kind=='EditBox' and f.text and f.text:match('^GOLDONOS%-1:') then edit=f end end; check(edit and edit.text==latest,'export button writes local data text'); click('Merge import'); check(codec.export(rows())==latest,'UI import idempotent'); edit.text='invalid'; click('Merge import'); check(codec.export(rows())==latest,'UI rejects invalid import')
 SlashCmdList.GOLDONOS('diag'); check(calls==0,'diagnostics still available, zero AH or mail calls')
 local olddb=GoldonosTrackerDB; local event=frames[2]; event.scripts.OnEvent(event,'ADDON_LOADED','Goldonos'); check(GoldonosTrackerDB==olddb,'existing tracker database not overwritten on load')
+-- Regression: the realmless client never needs any realm API.
+local savedFaction=UnitFactionGroup
+name='Realmless'; check(step(cap.character) and find('C')[3]=='Region:2' and calls==0,'realmless capture does not query any realm API')
+local beforeFallback=codec.export(rows()); surname=''; local ok,msg=step(cap.character); check(not ok and msg:find('Surname: empty',1,true) and codec.export(rows())==beforeFallback,'missing surname refused, old data intact')
+surname='Tester'; region=0; ok,msg=step(cap.character); check(not ok and codec.export(rows())==beforeFallback,'invalid region refused without data loss'); region=2
+name=''; ok,msg=step(cap.character); check(not ok and msg:find('First name: empty',1,true),'empty first name identifies field')
+name='Same'; surname='One'; check(step(cap.character),'first of two same-first-name characters'); surname='Two'; check(step(cap.character) and find('C','Same One') and find('C','Same Two'),'distinct full names do not collide')
+name='RegionTest'; surname='Tester'; check(step(cap.character),'first region record'); region=3; check(step(cap.character),'second region record'); local rc=0; for _,line in pairs(rows()) do local _,_,t=codec.parse(line); if t[1]=='C' and t[2]=='RegionTest Tester' then rc=rc+1 end end; check(rc==2,'same full name in different regions does not collide'); region=2
+name='Secret'; surname=restricted; ok,msg=step(cap.character); check(not ok and msg:find('Surname: restricted',1,true),'secret surname refused without inspecting it'); surname='Tester'
+name='NoFaction'; function UnitFactionGroup() return '' end
+ok,msg=step(cap.character); check(not ok and msg:find('Faction: empty',1,true),'empty faction refused instead of inventing identity')
+function UnitFactionGroup() return restricted end
+ok,msg=step(cap.character); check(not ok and msg:find('Faction: restricted',1,true),'secret faction refused')
+UnitFactionGroup=savedFaction
+name='AllClosed'; shown=false; local oldReads=recipesRead; local oldBagReads=bagReads
+local identityBefore=identityCalls; ok,msg=step(cap.all); check(identityCalls-identityBefore==1,'one identity read per Capture All'); check(ok and msg:find('Character: PASS',1,true) and msg:find('Skills: PASS',1,true) and msg:find('Bags: PASS',1,true) and msg:find('Recipes: SKIP/FAIL',1,true),'Capture All reports partial success when profession closed')
+check(find('C') and find('S') and find('B') and not find('R') and recipesRead==oldReads and bagReads-oldBagReads==4,'closed profession skipped and other three snapshots saved')
+check(not pcall(cap.all),'Capture All has shared cooldown')
+shown=true; name='AllOpen'; oldReads=recipesRead; ok,msg=step(cap.all); check(ok and find('R') and recipesRead-oldReads==3 and msg:find('Recipes: PASS',1,true),'one click reads current own profession as well')
+name='AllLinked'; linked=true; oldReads=recipesRead; ok,msg=step(cap.all); check(ok and find('C') and find('B') and not find('R') and recipesRead==oldReads,'Capture All retains linked profession guard'); linked=false
+name='Partial'; local savedMoney=GetMoney; function GetMoney() return restricted end
+ok,msg=step(cap.all); check(ok and not find('C') and find('B') and find('S') and msg:find('Character: SKIP/FAIL',1,true),'one failed module does not erase other successful modules'); GetMoney=savedMoney
+combat=true; oldReads=recipesRead; check(not step(cap.all) and recipesRead==oldReads,'Capture All refuses combat'); combat=false
+check(SLASH_GOLDONOS2=='/gdns','short alias registered')
+SlashCmdList.GOLDONOS(''); click('Characters'); local prev,nextPage; for _,f in ipairs(frames) do if f.text=='Prev page' then prev=f elseif f.text=='Next page' then nextPage=f end end; check(prev and nextPage and not prev.shown and not nextPage.shown,'single-page navigation hidden')
+click('Diagnostics'); check(not tracker.shown,'diagnostics hides tracker'); click('Back'); check(tracker.shown,'diagnostics Back returns to tracker')
+local olddb2=GoldonosTrackerDB; GoldonosTrackerDB={schema=1,rows={}}; click('Export'); local found=false; for _,f in ipairs(fonts) do if type(f.text)=='string' and f.text:find('No saved data. Capture All first.',1,true) then found=true end end; check(found,'empty export has clear refusal'); GoldonosTrackerDB=olddb2
+check(calls==0,'no forbidden API called by any hotfix regression')
 GoldonosTrackerDB={schema=9,rows={}}; check(not step(cap.character) and GoldonosTrackerDB.schema==9,'unknown tracker schema not overwritten')
 print(n..' tests passed in '.._VERSION..'; simulated API only')

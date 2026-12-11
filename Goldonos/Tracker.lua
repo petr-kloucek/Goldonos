@@ -1,4 +1,4 @@
--- Goldonos 0.1.0-dev. Manual read-only snapshots and local text sync.
+-- Goldonos 0.1.1-dev. Manual read-only snapshots and local text sync.
 local ADDON, G = ...
 local MAX_BYTES, MAX_ROWS, MAX_RECIPES, MAX_SLOTS = 200000, 500, 250, 200
 local function word(s) return type(s)=="string" and #s>0 and #s<=150 and not s:find("[%c|]") end
@@ -56,16 +56,39 @@ local function clean(v,t)
  if type(issecretvalue)~="function" or issecretvalue(v) or type(v)~=t then error("Restricted or unavailable value") end; return v
 end
 local function num(v,a,b) v=clean(v,"number"); if not integer(v,a,b) then error("Invalid number") end; return v end
-local function str(v) v=clean(v,"string"); if not word(v) then error("Invalid text") end; return v end
+local function str(v,label)
+ label=label or "text"
+ if type(issecretvalue)~="function" or issecretvalue(v) or type(v)~="string" then error(label..": restricted or unavailable",0) end
+ if not word(v) then error(label..": "..(#v==0 and "empty" or "invalid length or characters"),0) end
+ return v
+end
+-- Forever is realmless. Never request realm identifiers or reconstruct layers.
+-- The full two-part character name is unique within its region.
+local function characterName()
+ if type(UnitNameUnmodified)~="function" then error("Full character name API unavailable",0) end
+ local first,surname=UnitNameUnmodified("player")
+ return str(str(first,"First name").." "..str(surname,"Surname"),"Full character name")
+end
+local function regionName()
+ if type(GetCurrentRegion)~="function" then error("Region API unavailable",0) end
+ return "Region:"..string.format("%.0f",num(GetCurrentRegion(),1,10000))
+end
+local function factionName()
+ return str(UnitFactionGroup("player"),"Faction")
+end
 local function gate()
  local _,build,_,interface=GetBuildInfo(); if clean(build,"string")~="71346" or num(interface,1,1000000)~=16001 then error("Client build not audited") end
  if type(InCombatLockdown)~="function" or clean(InCombatLockdown(),"boolean")~=false then error("Unavailable in combat") end
  if type(GoldonosTrackerDB)~="table" or GoldonosTrackerDB.schema~=1 or not export(GoldonosTrackerDB.rows) then error("Database unavailable; keep backup") end
 end
 local last
-local function identity(kind)
- gate(); local stamp=num(GetServerTime(),1,4102444800); if last and stamp-last<5 then error("Wait 5 seconds between captures") end; last=stamp
- return {kind,str(UnitName("player")),str(GetRealmName()),str(UnitFactionGroup("player")),stamp}
+local function beginCapture()
+ gate(); local stamp=num(GetServerTime(),1,4102444800); if last and stamp-last<5 then error("Wait 5 seconds between captures",0) end; last=stamp
+ return {characterName(),regionName(),factionName(),stamp}
+end
+local function identity(kind,context)
+ local c=context or beginCapture()
+ return {kind,c[1],c[2],c[3],c[4]}
 end
 local function commit(t)
  for i,v in ipairs(t) do if type(v)=="number" then t[i]=string.format("%.0f",v) end end
@@ -74,14 +97,14 @@ local function commit(t)
  local out={}; for a,b in pairs(old) do out[a]=b end; out[k]=line
  if not export(out) then error("Database limit; previous data retained") end; GoldonosTrackerDB.rows=out
 end
-local function character()
- local t=identity("C"); t[6]=num(UnitLevel("player"),1,1000); t[7]=num(GetMoney(),0,10^12); commit(t); return "Character captured"
+local function character(context)
+ local t=identity("C",context); t[6]=num(UnitLevel("player"),1,1000); t[7]=num(GetMoney(),0,10^12); commit(t); return "Character captured"
 end
-local function skills()
- local t=identity("S"); local a,b,c,d,e=GetProfessions(); local indices={a,b,c,d,e}; local seen={}
+local function skills(context)
+ local t=identity("S",context); local a,b,c,d,e=GetProfessions(); local indices={a,b,c,d,e}; local seen={}
  for i=1,5 do local idx=indices[i]; if issecretvalue(idx) then error("Restricted profession index") end; if idx~=nil then
   local name,_,rank,cap,_,_,id=GetProfessionInfo(num(idx,1,10000)); id=num(id,1,10^7)
-  if not seen[id] then seen[id]=true; t[#t+1]=id; t[#t+1]=str(name); t[#t+1]=num(rank,0,10000); t[#t+1]=num(cap,1,10000) end
+  if not seen[id] then seen[id]=true; t[#t+1]=id; t[#t+1]=str(name,"Profession name"); t[#t+1]=num(rank,0,10000); t[#t+1]=num(cap,1,10000) end
  end end
  commit(t); return "Profession skills captured"
 end
@@ -90,69 +113,101 @@ local function ownProfession()
  for _,name in ipairs({"IsTradeSkillLinked","IsTradeSkillGuild","IsNPCCrafting","IsRuneforging","IsDataSourceChanging"}) do if type(T[name])~="function" or clean(T[name](),"boolean")~=false then error("Profession source not confirmed: "..name) end end
  return T
 end
-local function recipes()
- local t=identity("R"); local T=ownProfession(); local base=clean(T.GetBaseProfessionInfo(),"table"); local child=clean(T.GetChildProfessionInfo(),"table")
- local bid=num(base.professionID,1,10^7); local cid=num(child.professionID,1,10^7); t[6]=cid; t[7]=str(child.professionName); t[8]=0
+local function recipes(context)
+ local t=identity("R",context); local T=ownProfession(); local base=clean(T.GetBaseProfessionInfo(),"table"); local child=clean(T.GetChildProfessionInfo(),"table")
+ local bid=num(base.professionID,1,10^7); local cid=num(child.professionID,1,10^7); t[6]=cid; t[7]=str(child.professionName,"Recipe profession name"); t[8]=0
  local ids=clean(T.GetProfessionSpells(bid,cid),"table"); local seen={}; local count=0
  for k,v in pairs(ids) do num(k,1,MAX_RECIPES); num(v,1,10^7); count=count+1; if count>MAX_RECIPES then error("Recipe cap exceeded") end end
  if count==0 then error("No known spells returned") end
  for _,id in pairs(ids) do if not seen[id] then seen[id]=true; local raw=T.GetRecipeInfo(id); if issecretvalue(raw) then error("Restricted recipe") end
-  if raw~=nil then local r=clean(raw,"table"); if clean(r.learned,"boolean")==true then t[#t+1]=id; t[#t+1]=str(r.name) else t[8]=t[8]+1 end else t[8]=t[8]+1 end
+  if raw~=nil then local r=clean(raw,"table"); if clean(r.learned,"boolean")==true then t[#t+1]=id; t[#t+1]=str(r.name,"Recipe name") else t[8]=t[8]+1 end else t[8]=t[8]+1 end
  end end
  if #t==8 then error("No confirmed recipes") end; ownProfession(); local _,_,old=parse(GoldonosTrackerDB.rows[key(t)]); if old and #old>#t and t[8]>0 then error("Partial list reduced; previous snapshot retained") end; commit(t); return "Learned recipes captured (partial list)"
 end
-local function bags()
- local t=identity("B"); local items={}; local slots=0; local B=C_Container
+local function bags(context)
+ local t=identity("B",context); local items={}; local slots=0; local B=C_Container
  for bag=0,4 do local n=num(B.GetContainerNumSlots(bag),0,MAX_SLOTS); slots=slots+n; if slots>MAX_SLOTS then error("Bag cap exceeded") end
-  for slot=1,n do local raw=B.GetContainerItemInfo(bag,slot); if issecretvalue(raw) then error("Restricted bag slot") end; if raw~=nil then local r=clean(raw,"table"); local id=num(r.itemID,1,10^7); local q=num(r.stackCount,1,10^8); local name=str(r.itemName); local x=items[id] or {0,name}; x[1]=x[1]+q; items[id]=x end end
+  for slot=1,n do local raw=B.GetContainerItemInfo(bag,slot); if issecretvalue(raw) then error("Restricted bag slot") end; if raw~=nil then local r=clean(raw,"table"); local id=num(r.itemID,1,10^7); local q=num(r.stackCount,1,10^8); local name=str(r.itemName,"Bag item name"); local x=items[id] or {0,name}; x[1]=x[1]+q; items[id]=x end end
  end
  if slots==0 then error("No bags loaded") end
  for id,x in pairs(items) do t[#t+1]=id; t[#t+1]=x[1]; t[#t+1]=x[2] end; commit(t); return "Backpack and equipped bags captured"
 end
-G.trackerCapture={character=character,skills=skills,recipes=recipes,bags=bags}
+local function captureAll()
+ local c=beginCapture(); local results={}
+ for _,entry in ipairs({{"Character",character},{"Skills",skills},{"Bags",bags},{"Recipes",recipes}}) do
+  local ok,msg=pcall(function() gate(); return entry[2](c) end)
+  local detail="Unavailable"
+  if type(issecretvalue)=="function" and not issecretvalue(msg) and type(msg)=="string" then
+   detail=msg:gsub("[%c|]"," "):sub(-160)
+  end
+  results[#results+1]=entry[1]..": "..(ok and "PASS" or "SKIP/FAIL").." - "..detail
+ end
+ return table.concat(results,"\n")
+end
+-- Exposed only for local tests; callers cannot supply an arbitrary capture context.
+G.trackerCapture={character=function() return character() end,skills=function() return skills() end,recipes=function() return recipes() end,bags=function() return bags() end,all=captureAll}
 local event=CreateFrame("Frame"); event:RegisterEvent("ADDON_LOADED"); event:SetScript("OnEvent",function(self,_,name)
  if name~=ADDON then return end; if GoldonosTrackerDB==nil then GoldonosTrackerDB={schema=1,rows={}} end; self:UnregisterEvent("ADDON_LOADED")
 end)
-local panel,edit,status,tab; local page=1
+local panel,edit,status,tab,title,prevButton,nextButton; local page=1
+local pageCount=1
+local labels={C="Characters",S="Professions",R="Recipes",B="Bags",X="Sync"}
 local function report(kind)
- local lines={"Saved snapshots (not live) | "..kind}; local data=type(GoldonosTrackerDB)=="table" and GoldonosTrackerDB.rows; local ordered={}
+ local lines={"Saved snapshots (not live; ruleset not tracked) | "..(labels[kind] or kind)}; local data=type(GoldonosTrackerDB)=="table" and GoldonosTrackerDB.rows; local ordered={}
  if not export(data) then return "Database invalid; preserve backup" end
  for _,line in pairs(data) do ordered[#ordered+1]=line end; table.sort(ordered)
  for _,line in ipairs(ordered) do local _,_,t=parse(line); if t[1]==kind then
-  lines[#lines+1]="\n"..t[2].." - "..t[3].." ("..t[4]..") | time "..t[5]
+  lines[#lines+1]="\n"..t[2].." - "..(t[3]:match("^Region:%d+$") and t[3] or "Legacy identity: "..t[3]).." ("..t[4]..") | time "..t[5]
   if kind=="C" then lines[#lines+1]="Level "..t[6].." | "..string.format("%.2fg",tonumber(t[7])/10000)
   elseif kind=="S" then for i=6,#t,4 do lines[#lines+1]=t[i+1].." "..t[i+2].."/"..t[i+3] end
   elseif kind=="R" then lines[#lines+1]=t[7].." | partial; skipped "..t[8]; for i=9,#t,2 do lines[#lines+1]=t[i+1].." ["..t[i].."]" end
   elseif kind=="B" then for i=6,#t,3 do lines[#lines+1]=t[i+2].." x"..t[i+1] end end
  end end
- local start=(page-1)*100+1; if start>#lines then page=1; start=1 end; local out={"Page "..page.." / "..math.ceil(#lines/100)}; for i=start,math.min(start+99,#lines) do out[#out+1]=lines[i] end; return table.concat(out,"\n")
+ if #lines==1 then lines[#lines+1]="No saved data yet. Click Capture All." end; pageCount=math.ceil(#lines/100); page=math.max(1,math.min(page,pageCount)); local start=(page-1)*100+1; local out={"Page "..page.." / "..pageCount}; for i=start,math.min(start+99,#lines) do out[#out+1]=lines[i] end; return table.concat(out,"\n")
 end
-local function output(s) edit:SetText(s); edit:SetCursorPosition(0) end
-local function refresh() if tab~="X" then output(report(tab)) end end
+local function output(s) edit:ClearFocus(); edit:SetText(s); edit:SetCursorPosition(0) end
+local function refresh()
+ if title then title:SetText("Goldonos 0.1.1-dev | "..(labels[tab] or "Characters")) end
+ if tab~="X" then output(report(tab)) end
+ if prevButton then if tab~="X" and pageCount>1 and page>1 then prevButton:Show() else prevButton:Hide() end end
+ if nextButton then if tab~="X" and pageCount>1 and page<pageCount then nextButton:Show() else nextButton:Hide() end end
+end
 local function action(fn)
- local ok,msg=pcall(fn); status:SetText(ok and tostring(msg) or "Action refused: "..(type(msg)=="string" and type(issecretvalue)=="function" and not issecretvalue(msg) and msg:gsub("[%c|]"," "):sub(-160) or "Unavailable")); if tab~="X" then refresh() end
+ local ok,msg=pcall(fn); local safe="Unavailable"
+ if type(issecretvalue)=="function" and not issecretvalue(msg) and type(msg)=="string" then safe=msg:gsub("[%c|]",function(c) return c=="\n" and "\n" or " " end):sub(1,1000) end
+ status:SetText(ok and safe or "Action refused: "..safe); refresh()
 end
 local function open()
  if type(InCombatLockdown)~="function" or type(issecretvalue)~="function" then return G.openDiagnostics() end
  local combat=InCombatLockdown(); if issecretvalue(combat) or combat~=false then return end
  if not panel then
-  panel=CreateFrame("Frame",nil,UIParent); panel:SetSize(700,500); panel:SetPoint("CENTER"); panel:SetFrameStrata("DIALOG"); panel:EnableMouse(true); panel:SetMovable(true); panel:RegisterForDrag("LeftButton"); panel:SetScript("OnDragStart",panel.StartMoving); panel:SetScript("OnDragStop",panel.StopMovingOrSizing)
+  panel=CreateFrame("Frame",nil,UIParent); panel:SetSize(700,570); panel:SetPoint("CENTER"); panel:SetFrameStrata("DIALOG"); panel:EnableMouse(true); panel:SetMovable(true); panel:RegisterForDrag("LeftButton"); panel:SetScript("OnDragStart",panel.StartMoving); panel:SetScript("OnDragStop",panel.StopMovingOrSizing)
   local bg=panel:CreateTexture(nil,"BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(0.06,0.07,0.09,0.97)
-  local title=panel:CreateFontString(nil,"OVERLAY","GameFontNormalLarge"); title:SetPoint("TOPLEFT",15,-12); title:SetText("Goldonos 0.1.0-dev | Characters")
+  title=panel:CreateFontString(nil,"OVERLAY","GameFontNormalLarge"); title:SetPoint("TOPLEFT",15,-12); title:SetText("Goldonos 0.1.1-dev | Characters")
   local close=CreateFrame("Button",nil,panel,"UIPanelCloseButton"); close:SetPoint("TOPRIGHT"); close:SetScript("OnClick",function() panel:Hide() end)
-  status=panel:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall"); status:SetPoint("BOTTOMLEFT",15,15); status:SetWidth(670); status:SetJustifyH("LEFT"); status:SetText("Read-only. Capture buttons are manual.")
-  local scroll=CreateFrame("ScrollFrame",nil,panel,"UIPanelScrollFrameTemplate"); scroll:SetPoint("TOPLEFT",16,-119); scroll:SetPoint("BOTTOMRIGHT",-35,65)
+  status=panel:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall"); status:SetPoint("TOPLEFT",15,-113); status:SetWidth(670); status:SetJustifyH("LEFT"); status:SetJustifyV("TOP"); status:SetText("Read-only. Capture buttons are manual.")
+  local scroll=CreateFrame("ScrollFrame",nil,panel,"UIPanelScrollFrameTemplate"); scroll:SetPoint("TOPLEFT",16,-225); scroll:SetPoint("BOTTOMRIGHT",-35,65)
   edit=CreateFrame("EditBox",nil,scroll); edit:SetMultiLine(true); edit:SetAutoFocus(false); edit:SetFontObject(GameFontHighlightSmall); edit:SetWidth(630); edit:SetMaxLetters(MAX_BYTES); edit:SetScript("OnEscapePressed",function(self) self:ClearFocus() end); scroll:SetScrollChild(edit)
-  local function button(label,x,y,w,fn) local b=CreateFrame("Button",nil,panel,"UIPanelButtonTemplate"); b:SetSize(w,25); b:SetPoint("TOPLEFT",x,y); b:SetText(label); b:SetScript("OnClick",fn) end
-  local function choose(k) tab=k; page=1; if k=="X" then output("") else refresh() end end
-  button("Characters",15,-40,115,function() choose("C") end); button("Professions",135,-40,115,function() choose("S") end); button("Recipes",255,-40,100,function() choose("R") end); button("Bags",360,-40,90,function() choose("B") end); button("Sync",455,-40,90,function() choose("X") end)
-  button("Capture character",15,-73,155,function() choose("C"); action(character) end); button("Capture skills",175,-73,135,function() choose("S"); action(skills) end); button("Capture recipes",315,-73,150,function() choose("R"); action(recipes) end); button("Capture bags",470,-73,135,function() choose("B"); action(bags) end)
-  button("Prev",15,-444,70,function() page=math.max(1,page-1); refresh() end); button("Next",90,-444,70,function() page=page+1; refresh() end)
-  button("Export",180,-444,100,function() action(function() gate(); local s=export(GoldonosTrackerDB.rows); if not s then error("Invalid export") end; tab="X"; output(s); edit:SetFocus(); edit:HighlightText(); return "Copy with Ctrl+C; keep the text private" end) end)
-  button("Merge import",285,-444,125,function() action(function() gate(); if tab~="X" then error("Open Sync") end; local rows=decode(edit:GetText()); if not rows then error("Invalid import") end; local out=merge(GoldonosTrackerDB.rows,rows); if not out then error("Merge limit") end; GoldonosTrackerDB.rows=out; return "Import merged; newer snapshots retained" end) end)
-  button("Diagnostics",550,-444,125,function() panel:Hide(); G.openDiagnostics() end)
+  local function button(label,x,y,w,fn) local b=CreateFrame("Button",nil,panel,"UIPanelButtonTemplate"); b:SetSize(w,25); b:SetPoint("TOPLEFT",x,y); b:SetText(label); b:SetScript("OnClick",fn); return b end
+  local function choose(k)
+  if k~=tab and k=="X" then output("") end
+  tab=k; page=1; refresh()
+  if k=="X" then status:SetText("Export: copy text with Ctrl+C. On the other PC paste it here, then Merge import. Keep exports private.") end
  end
- tab="C"; page=1; refresh(); panel:Show()
+  button("Characters",15,-40,115,function() choose("C") end); button("Professions",135,-40,115,function() choose("S") end); button("Recipes",255,-40,100,function() choose("R") end); button("Bags",360,-40,90,function() choose("B") end); button("Sync",455,-40,90,function() choose("X") end)
+  button("Capture All",15,-73,125,function() if tab=="X" then choose("C") end; action(captureAll) end)
+  button("Character",145,-73,100,function() choose("C"); action(character) end); button("Skills",250,-73,85,function() choose("S"); action(skills) end); button("Capture recipes",340,-73,125,function() choose("R"); action(recipes) end); button("Capture bags",470,-73,135,function() choose("B"); action(bags) end)
+  prevButton=button("Prev page",15,-520,90,function() if tab~="X" then page=math.max(1,page-1); refresh() end end); nextButton=button("Next page",110,-520,90,function() if tab~="X" then page=math.min(pageCount,page+1); refresh() end end)
+  button("Export",215,-520,90,function() action(function() gate(); if next(GoldonosTrackerDB.rows)==nil then error("No saved data. Capture All first.",0) end; local s=export(GoldonosTrackerDB.rows); if not s then error("Invalid export") end; tab="X"; output(s); edit:SetFocus(); edit:HighlightText(); return "Copy with Ctrl+C; keep the text private" end) end)
+  button("Merge import",310,-520,125,function() action(function() gate(); if tab~="X" then error("Open Sync") end; local rows=decode(edit:GetText()); if not rows then error("Invalid import") end; local out=merge(GoldonosTrackerDB.rows,rows); if not out then error("Merge limit") end; GoldonosTrackerDB.rows=out; return "Import merged; newer snapshots retained" end) end)
+  button("Diagnostics",550,-520,125,function() panel:Hide(); G.openDiagnostics() end)
+ end
+ tab=tab or "C"; page=1; refresh(); panel:Show()
 end
 G.openDiagnostics=SlashCmdList.GOLDONOS
-SlashCmdList.GOLDONOS=function(msg) if msg=="diag" then G.openDiagnostics() else open() end end
+G.openTracker=open
+SLASH_GOLDONOS2="/gdns"
+SlashCmdList.GOLDONOS=function(msg)
+ if msg=="diag" then if panel then panel:Hide() end; G.openDiagnostics()
+ else if G.closeDiagnostics then G.closeDiagnostics() end; open() end
+end

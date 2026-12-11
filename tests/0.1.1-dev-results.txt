@@ -1,0 +1,5 @@
+2026-12-11 — Lua 5.3 (texlua), simulated API only.
+Diagnostics 16/16 PASS
+Tracker 69/69 PASS
+Total 85/85 PASS
+No realm or prohibited AH/mail API invocation in tests. Real-client retest pending.

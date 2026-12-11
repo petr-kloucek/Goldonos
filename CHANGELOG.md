@@ -1,9 +1,10 @@
 # Changelog
 
-## 0.1.0-dev - 2026-12-11
-- Manual account-wide character, profession skill, partial learned-recipe and bag snapshots.
-- Five-tab UI and pagination; local text export and timestamp-based merge with checksum.
-- Old diagnostics preserved except version label; separate tracker database.
-- Exact audited build gate, out-of-combat capture, secret-value checks, own-profession guard, bounded reads.
-- No auction, mail, crafting, selling or buying calls; no timers or automated capture.
-- 14/14 diagnostic and 43/43 new mock tests passed. Live tests pending.
+## 0.1.1-dev
+- Remove realm dependency; full two-part name and region.
+- Capture All, per-module status, /gdns, Diagnostics Back, contextual pagination and sync hints.
+- Preserve existing counter; report whether prior table loaded. No recovery of absent data.
+- 85/85 local mock tests; live retest pending.
+
+## 0.1.0-dev
+- Initial character, profession, bag, recipe and text sync preview. Live acceptance failed.

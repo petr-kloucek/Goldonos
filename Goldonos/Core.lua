@@ -1,11 +1,12 @@
--- Goldonos 0.1.0-dev: read-only diagnostic preview.
+-- Goldonos 0.1.1-dev: read-only diagnostic preview.
 -- Complete source: https://github.com/petr-kloucek/Goldonos
 -- No auction queries, protected actions, external requests or automation.
 local ADDON, ns = ...
-local VERSION = "0.1.0-dev"
+local VERSION = "0.1.1-dev"
 local SOURCE = "https://github.com/petr-kloucek/Goldonos"
 local eventFrame = CreateFrame("Frame")
 local panel
+local counterState = "not initialized"
 local function available(root, member)
     return type(root) == "table" and type(root[member]) == "function"
 end
@@ -17,6 +18,7 @@ local function diagnosticText()
         "Interface: " .. tostring(interface),
         "SavedVariables: " .. (type(GoldonosDB) == "table" and "loaded" or "unavailable"),
         "Load counter: " .. tostring(type(GoldonosDB) == "table" and GoldonosDB.loads or "?"),
+        "Counter source: " .. counterState,
     }
     local probes = {
         {"TradeSkillUI.GetAllRecipeIDs", C_TradeSkillUI, "GetAllRecipeIDs"},
@@ -39,6 +41,11 @@ eventFrame:SetScript("OnEvent", function(self, event, name)
     if name ~= ADDON then return end
     if GoldonosDB == nil then
         GoldonosDB = {schema = 1, loads = 0}
+        counterState = "new (no previous table)"
+    elseif type(GoldonosDB) == "table" and GoldonosDB.schema == 1 and type(GoldonosDB.loads) == "number" then
+        counterState = "existing table"
+    else
+        counterState = "unknown schema; not reset"
     end
     if type(GoldonosDB) == "table" and GoldonosDB.schema == 1
         and type(GoldonosDB.loads) == "number" then
@@ -50,7 +57,7 @@ end)
 local function openPanel()
     if not panel then
         panel = CreateFrame("Frame", nil, UIParent)
-        panel:SetSize(480, 345)
+        panel:SetSize(480, 375)
         panel:SetPoint("CENTER")
         panel:SetFrameStrata("DIALOG")
         panel:EnableMouse(true)
@@ -73,6 +80,13 @@ local function openPanel()
         body:SetJustifyH("LEFT")
         body:SetJustifyV("TOP")
         panel.body = body
+        if ns and ns.openTracker then
+            local back=CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+            back:SetSize(95,25)
+            back:SetPoint("BOTTOMRIGHT",-18,76)
+            back:SetText("Back")
+            back:SetScript("OnClick",function() panel:Hide(); ns.openTracker() end)
+        end
         local label = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         label:SetPoint("BOTTOMLEFT", 18, 54)
         label:SetText("Source code / project website (copy link)")
@@ -89,5 +103,6 @@ local function openPanel()
     panel:Show()
 end
 
+if ns then ns.closeDiagnostics=function() if panel then panel:Hide() end end end
 SLASH_GOLDONOS1 = "/goldonos"
 SlashCmdList["GOLDONOS"] = openPanel
