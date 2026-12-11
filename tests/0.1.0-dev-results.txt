@@ -1,0 +1,10 @@
+Local test run on 2026-12-11 with texlua / Lua 5.3, simulated WoW API:
+- tests/test_diagnostics.lua Goldonos/Core.lua: 14/14 PASS
+- tests/test_tracker.lua Goldonos: 43/43 PASS
+- Syntax check: PASS
+- No mocked forbidden auction/mail/recipe enumeration calls.
+Tested executable blob identities:
+54081fd926b6f7e9f3cda2f6b784e38c13f81ec3 Core.lua
+6cbd7358c921a9ab8d0d9ad6fc7277c1f0d2ee48 Tracker.lua
+3c95c000fe524a08b2816083a6e6a61679de0099 Goldonos.toc
+Live acceptance pending. Tests are not Blizzard authorization.
