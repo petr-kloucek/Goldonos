@@ -1,4 +1,4 @@
--- Goldonos 0.1.1-dev. Manual read-only snapshots and local text sync.
+-- Goldonos 0.1.2-dev. Manual read-only snapshots and local text sync.
 local ADDON, G = ...
 local MAX_BYTES, MAX_ROWS, MAX_RECIPES, MAX_SLOTS = 200000, 500, 250, 200
 local function word(s) return type(s)=="string" and #s>0 and #s<=150 and not s:find("[%c|]") end
@@ -113,16 +113,55 @@ local function ownProfession()
  for _,name in ipairs({"IsTradeSkillLinked","IsTradeSkillGuild","IsNPCCrafting","IsRuneforging","IsDataSourceChanging"}) do if type(T[name])~="function" or clean(T[name](),"boolean")~=false then error("Profession source not confirmed: "..name) end end
  return T
 end
+local function recipeNumber(v,a,b,label)
+ if type(issecretvalue)~="function" or issecretvalue(v) or type(v)~="number" then error(label..": restricted or unavailable",0) end
+ if not integer(v,a,b) then error(label..": invalid number",0) end
+ return v
+end
+local function selectedProfession(T)
+ local p=clean(T.GetChildProfessionInfo(),"table")
+ local id=recipeNumber(p.professionID,0,10^7,"Child profession ID")
+ if id==0 then
+  p=clean(T.GetBaseProfessionInfo(),"table")
+  id=recipeNumber(p.professionID,1,10^7,"Base profession ID")
+ end
+ return id,str(p.professionName,"Recipe profession name")
+end
 local function recipes(context)
- local t=identity("R",context); local T=ownProfession(); local base=clean(T.GetBaseProfessionInfo(),"table"); local child=clean(T.GetChildProfessionInfo(),"table")
- local bid=num(base.professionID,1,10^7); local cid=num(child.professionID,1,10^7); t[6]=cid; t[7]=str(child.professionName,"Recipe profession name"); t[8]=0
- local ids=clean(T.GetProfessionSpells(bid,cid),"table"); local seen={}; local count=0
- for k,v in pairs(ids) do num(k,1,MAX_RECIPES); num(v,1,10^7); count=count+1; if count>MAX_RECIPES then error("Recipe cap exceeded") end end
- if count==0 then error("No known spells returned") end
- for _,id in pairs(ids) do if not seen[id] then seen[id]=true; local raw=T.GetRecipeInfo(id); if issecretvalue(raw) then error("Restricted recipe") end
-  if raw~=nil then local r=clean(raw,"table"); if clean(r.learned,"boolean")==true then t[#t+1]=id; t[#t+1]=str(r.name,"Recipe name") else t[8]=t[8]+1 end else t[8]=t[8]+1 end
- end end
- if #t==8 then error("No confirmed recipes") end; ownProfession(); local _,_,old=parse(GoldonosTrackerDB.rows[key(t)]); if old and #old>#t and t[8]>0 then error("Partial list reduced; previous snapshot retained") end; commit(t); return "Learned recipes captured (partial list)"
+ local t=identity("R",context); local T=ownProfession()
+ local cid,pname=selectedProfession(T); t[6]=cid; t[7]=pname; t[8]=0
+ if type(T.GetFilteredRecipeIDs)~="function" or type(T.IsRecipeInSkillLine)~="function" then error("Visible recipe list API unavailable",0) end
+ local ids=clean(T.GetFilteredRecipeIDs(),"table"); local seen={}; local count=0
+ for k,v in pairs(ids) do
+  recipeNumber(k,1,10^7,"Recipe list index"); recipeNumber(v,1,10^7,"Recipe spell ID")
+  count=count+1; if count>MAX_RECIPES then error("Recipe cap exceeded; show learned recipes only and retry",0) end
+ end
+ if count==0 then error("No visible recipes; clear the profession search and filters",0) end
+ local learned={}
+ for _,id in pairs(ids) do
+  if not seen[id] then
+   seen[id]=true
+   if clean(T.IsRecipeInSkillLine(id,cid),"boolean")==true then
+    local raw=T.GetRecipeInfo(id); if issecretvalue(raw) then error("Restricted recipe",0) end
+    if raw~=nil then
+     local r=clean(raw,"table")
+     if clean(r.learned,"boolean")==true then
+      learned[id]=true; t[#t+1]=id; t[#t+1]=str(r.name,"Recipe name")
+     else t[8]=t[8]+1 end
+    else t[8]=t[8]+1 end
+   else t[8]=t[8]+1 end
+  end
+ end
+ if #t==8 then error("No confirmed learned recipes; check profession filters",0) end
+ ownProfession(); local finalID=selectedProfession(T)
+ if finalID~=cid then error("Profession changed during capture",0) end
+ local _,_,old=parse(GoldonosTrackerDB.rows[key(t)])
+ if old then
+  for i=9,#old,2 do
+   if not learned[tonumber(old[i])] then error("Filtered list misses saved recipes; previous snapshot retained",0) end
+  end
+ end
+ commit(t); return "Learned recipes captured (visible list; partial)"
 end
 local function bags(context)
  local t=identity("B",context); local items={}; local slots=0; local B=C_Container
@@ -167,7 +206,7 @@ local function report(kind)
 end
 local function output(s) edit:ClearFocus(); edit:SetText(s); edit:SetCursorPosition(0) end
 local function refresh()
- if title then title:SetText("Goldonos 0.1.1-dev | "..(labels[tab] or "Characters")) end
+ if title then title:SetText("Goldonos 0.1.2-dev | "..(labels[tab] or "Characters")) end
  if tab~="X" then output(report(tab)) end
  if prevButton then if tab~="X" and pageCount>1 and page>1 then prevButton:Show() else prevButton:Hide() end end
  if nextButton then if tab~="X" and pageCount>1 and page<pageCount then nextButton:Show() else nextButton:Hide() end end
@@ -183,7 +222,7 @@ local function open()
  if not panel then
   panel=CreateFrame("Frame",nil,UIParent); panel:SetSize(700,570); panel:SetPoint("CENTER"); panel:SetFrameStrata("DIALOG"); panel:EnableMouse(true); panel:SetMovable(true); panel:RegisterForDrag("LeftButton"); panel:SetScript("OnDragStart",panel.StartMoving); panel:SetScript("OnDragStop",panel.StopMovingOrSizing)
   local bg=panel:CreateTexture(nil,"BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(0.06,0.07,0.09,0.97)
-  title=panel:CreateFontString(nil,"OVERLAY","GameFontNormalLarge"); title:SetPoint("TOPLEFT",15,-12); title:SetText("Goldonos 0.1.1-dev | Characters")
+  title=panel:CreateFontString(nil,"OVERLAY","GameFontNormalLarge"); title:SetPoint("TOPLEFT",15,-12); title:SetText("Goldonos 0.1.2-dev | Characters")
   local close=CreateFrame("Button",nil,panel,"UIPanelCloseButton"); close:SetPoint("TOPRIGHT"); close:SetScript("OnClick",function() panel:Hide() end)
   status=panel:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall"); status:SetPoint("TOPLEFT",15,-113); status:SetWidth(670); status:SetJustifyH("LEFT"); status:SetJustifyV("TOP"); status:SetText("Read-only. Capture buttons are manual.")
   local scroll=CreateFrame("ScrollFrame",nil,panel,"UIPanelScrollFrameTemplate"); scroll:SetPoint("TOPLEFT",16,-225); scroll:SetPoint("BOTTOMRIGHT",-35,65)

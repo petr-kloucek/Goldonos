@@ -1,0 +1,5 @@
+2026-12-11 — Lua 5.3 (texlua), simulated API only.
+Focused hotfix/regression suite: 28/28 PASS.
+Previous 85-test suite not rerun; historical recipe mocks need updating.
+No prohibited realm, old recipe enumeration, AH or mailbox invocation in new tests.
+Live retest pending.

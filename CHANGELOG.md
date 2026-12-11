@@ -1,10 +1,14 @@
 # Changelog
 
+## 0.1.2-dev
+- Replace profession spell enumeration with native filtered recipe list and skill-line membership.
+- Handle zero child profession ID using valid base ID; field-specific number errors.
+- Preserve earlier recipe snapshots when a new filter hides learned recipes; retain all safety guards.
+- 28/28 focused local tests; live retest pending.
+
 ## 0.1.1-dev
-- Remove realm dependency; full two-part name and region.
-- Capture All, per-module status, /gdns, Diagnostics Back, contextual pagination and sync hints.
-- Preserve existing counter; report whether prior table loaded. No recovery of absent data.
-- 85/85 local mock tests; live retest pending.
+- Realmless identity, Capture All, /gdns, Back, contextual pagination and sync hints.
+- 85/85 mock tests. Live character, skills and bags pass; recipe capture fails.
 
 ## 0.1.0-dev
 - Initial character, profession, bag, recipe and text sync preview. Live acceptance failed.
