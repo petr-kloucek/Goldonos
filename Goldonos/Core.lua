@@ -1,8 +1,8 @@
--- Goldonos 0.1.2-dev: read-only diagnostic preview.
+-- Goldonos 0.2.0-dev: read-only diagnostic preview.
 -- Complete source: https://github.com/petr-kloucek/Goldonos
 -- No auction queries, protected actions, external requests or automation.
 local ADDON, ns = ...
-local VERSION = "0.1.2-dev"
+local VERSION = "0.2.0-dev"
 local SOURCE = "https://github.com/petr-kloucek/Goldonos"
 local eventFrame = CreateFrame("Frame")
 local panel

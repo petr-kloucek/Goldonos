@@ -1,0 +1,7 @@
+2026-12-11 — Lua 5.3 (texlua), simulated API/UI only.
+Tracker regression 28/28 PASS
+Economy capture/calculation 26/26 PASS
+UI 7/7 PASS
+TOTAL 61/61 PASS
+Existing private tracker export also decoded/re-encoded byte-identically; input not published.
+Live validation pending. No prohibited auction searches, replication, purchases, realm or mail calls observed in mock tests.

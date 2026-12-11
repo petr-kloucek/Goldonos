@@ -1,14 +1,17 @@
 # Changelog
 
+## 0.2.0-dev
+- Crafting & Market panel; one selected simple recipe schematic; one native manually selected commodity result snapshot; manual unit price fallback.
+- Quantity 1/10/100/custom, material depth, estimated profit/ROI, independent one-level buy/make comparison across captured alt recipes.
+- Separate local economy DB; user-selected ruleset, faction AH only. No queries sent.
+- Sync/Export/Merge hidden, legacy codec and capture routines retained.
+- 61/61 local mock tests; live test pending.
+
 ## 0.1.2-dev
-- Replace profession spell enumeration with native filtered recipe list and skill-line membership.
-- Handle zero child profession ID using valid base ID; field-specific number errors.
-- Preserve earlier recipe snapshots when a new filter hides learned recipes; retain all safety guards.
-- 28/28 focused local tests; live retest pending.
+- Native filtered recipe list; live capture regression passed, manual SavedVariables transfer passed, text transfer failed.
 
 ## 0.1.1-dev
-- Realmless identity, Capture All, /gdns, Back, contextual pagination and sync hints.
-- 85/85 mock tests. Live character, skills and bags pass; recipe capture fails.
+- Realmless identity, Capture All, /gdns, Back and sync hints.
 
 ## 0.1.0-dev
-- Initial character, profession, bag, recipe and text sync preview. Live acceptance failed.
+- Initial tracker preview. Live acceptance failed.

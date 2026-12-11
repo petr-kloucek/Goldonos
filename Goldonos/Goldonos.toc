@@ -1,9 +1,10 @@
 ## Interface: 16001
 ## Title: Goldonos
 ## Notes: Economy analysis for World of Warcraft: Forever (character tracking preview).
-## Version: 0.1.2-dev
+## Version: 0.2.0-dev
 ## X-Website: https://github.com/petr-kloucek/Goldonos
-## SavedVariables: GoldonosDB, GoldonosTrackerDB
+## SavedVariables: GoldonosDB, GoldonosTrackerDB, GoldonosEconomyDB
 
 Core.lua
 Tracker.lua
+Economy.lua

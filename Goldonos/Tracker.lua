@@ -1,4 +1,4 @@
--- Goldonos 0.1.2-dev. Manual read-only snapshots and local text sync.
+-- Goldonos 0.2.0-dev. Manual read-only snapshots and local text sync.
 local ADDON, G = ...
 local MAX_BYTES, MAX_ROWS, MAX_RECIPES, MAX_SLOTS = 200000, 500, 250, 200
 local function word(s) return type(s)=="string" and #s>0 and #s<=150 and not s:find("[%c|]") end
@@ -127,6 +127,9 @@ local function selectedProfession(T)
  end
  return id,str(p.professionName,"Recipe profession name")
 end
+G.economyGate=gate
+G.economyOwnProfession=ownProfession
+G.economySelectedProfession=selectedProfession
 local function recipes(context)
  local t=identity("R",context); local T=ownProfession()
  local cid,pname=selectedProfession(T); t[6]=cid; t[7]=pname; t[8]=0
@@ -206,7 +209,7 @@ local function report(kind)
 end
 local function output(s) edit:ClearFocus(); edit:SetText(s); edit:SetCursorPosition(0) end
 local function refresh()
- if title then title:SetText("Goldonos 0.1.2-dev | "..(labels[tab] or "Characters")) end
+ if title then title:SetText("Goldonos 0.2.0-dev | "..(labels[tab] or "Characters")) end
  if tab~="X" then output(report(tab)) end
  if prevButton then if tab~="X" and pageCount>1 and page>1 then prevButton:Show() else prevButton:Hide() end end
  if nextButton then if tab~="X" and pageCount>1 and page<pageCount then nextButton:Show() else nextButton:Hide() end end
@@ -222,7 +225,7 @@ local function open()
  if not panel then
   panel=CreateFrame("Frame",nil,UIParent); panel:SetSize(700,570); panel:SetPoint("CENTER"); panel:SetFrameStrata("DIALOG"); panel:EnableMouse(true); panel:SetMovable(true); panel:RegisterForDrag("LeftButton"); panel:SetScript("OnDragStart",panel.StartMoving); panel:SetScript("OnDragStop",panel.StopMovingOrSizing)
   local bg=panel:CreateTexture(nil,"BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(0.06,0.07,0.09,0.97)
-  title=panel:CreateFontString(nil,"OVERLAY","GameFontNormalLarge"); title:SetPoint("TOPLEFT",15,-12); title:SetText("Goldonos 0.1.2-dev | Characters")
+  title=panel:CreateFontString(nil,"OVERLAY","GameFontNormalLarge"); title:SetPoint("TOPLEFT",15,-12); title:SetText("Goldonos 0.2.0-dev | Characters")
   local close=CreateFrame("Button",nil,panel,"UIPanelCloseButton"); close:SetPoint("TOPRIGHT"); close:SetScript("OnClick",function() panel:Hide() end)
   status=panel:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall"); status:SetPoint("TOPLEFT",15,-113); status:SetWidth(670); status:SetJustifyH("LEFT"); status:SetJustifyV("TOP"); status:SetText("Read-only. Capture buttons are manual.")
   local scroll=CreateFrame("ScrollFrame",nil,panel,"UIPanelScrollFrameTemplate"); scroll:SetPoint("TOPLEFT",16,-225); scroll:SetPoint("BOTTOMRIGHT",-35,65)
@@ -233,12 +236,12 @@ local function open()
   tab=k; page=1; refresh()
   if k=="X" then status:SetText("Export: copy text with Ctrl+C. On the other PC paste it here, then Merge import. Keep exports private.") end
  end
-  button("Characters",15,-40,115,function() choose("C") end); button("Professions",135,-40,115,function() choose("S") end); button("Recipes",255,-40,100,function() choose("R") end); button("Bags",360,-40,90,function() choose("B") end); button("Sync",455,-40,90,function() choose("X") end)
+  button("Characters",15,-40,115,function() choose("C") end); button("Professions",135,-40,115,function() choose("S") end); button("Recipes",255,-40,100,function() choose("R") end); button("Bags",360,-40,90,function() choose("B") end); button("Sync",455,-40,90,function() choose("X") end):Hide(); button("Crafting",455,-40,120,function() if G.openEconomy then local ok,msg=pcall(G.openEconomy); if ok then panel:Hide() else status:SetText("Crafting unavailable; check build and combat") end end end)
   button("Capture All",15,-73,125,function() if tab=="X" then choose("C") end; action(captureAll) end)
   button("Character",145,-73,100,function() choose("C"); action(character) end); button("Skills",250,-73,85,function() choose("S"); action(skills) end); button("Capture recipes",340,-73,125,function() choose("R"); action(recipes) end); button("Capture bags",470,-73,135,function() choose("B"); action(bags) end)
   prevButton=button("Prev page",15,-520,90,function() if tab~="X" then page=math.max(1,page-1); refresh() end end); nextButton=button("Next page",110,-520,90,function() if tab~="X" then page=math.min(pageCount,page+1); refresh() end end)
-  button("Export",215,-520,90,function() action(function() gate(); if next(GoldonosTrackerDB.rows)==nil then error("No saved data. Capture All first.",0) end; local s=export(GoldonosTrackerDB.rows); if not s then error("Invalid export") end; tab="X"; output(s); edit:SetFocus(); edit:HighlightText(); return "Copy with Ctrl+C; keep the text private" end) end)
-  button("Merge import",310,-520,125,function() action(function() gate(); if tab~="X" then error("Open Sync") end; local rows=decode(edit:GetText()); if not rows then error("Invalid import") end; local out=merge(GoldonosTrackerDB.rows,rows); if not out then error("Merge limit") end; GoldonosTrackerDB.rows=out; return "Import merged; newer snapshots retained" end) end)
+  button("Export",215,-520,90,function() action(function() gate(); if next(GoldonosTrackerDB.rows)==nil then error("No saved data. Capture All first.",0) end; local s=export(GoldonosTrackerDB.rows); if not s then error("Invalid export") end; tab="X"; output(s); edit:SetFocus(); edit:HighlightText(); return "Copy with Ctrl+C; keep the text private" end) end):Hide()
+  button("Merge import",310,-520,125,function() action(function() gate(); if tab~="X" then error("Open Sync") end; local rows=decode(edit:GetText()); if not rows then error("Invalid import") end; local out=merge(GoldonosTrackerDB.rows,rows); if not out then error("Merge limit") end; GoldonosTrackerDB.rows=out; return "Import merged; newer snapshots retained" end) end):Hide()
   button("Diagnostics",550,-520,125,function() panel:Hide(); G.openDiagnostics() end)
  end
  tab=tab or "C"; page=1; refresh(); panel:Show()
@@ -247,6 +250,7 @@ G.openDiagnostics=SlashCmdList.GOLDONOS
 G.openTracker=open
 SLASH_GOLDONOS2="/gdns"
 SlashCmdList.GOLDONOS=function(msg)
+ if G.closeEconomy then G.closeEconomy() end
  if msg=="diag" then if panel then panel:Hide() end; G.openDiagnostics()
  else if G.closeDiagnostics then G.closeDiagnostics() end; open() end
 end
