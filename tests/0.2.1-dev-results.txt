@@ -1,0 +1,6 @@
+2026-12-14 — texlua / Lua 5.3 mock tests.
+Tracker regression (test_recipe_hotfix.lua): 28/28 PASS
+Economy (test_overhaul.lua): 45/45 PASS (26 prior + 19 new)
+UI (test_overhaul_ui.lua): 16/16 PASS (7 prior + 9 new)
+TOTAL 89/89 PASS
+Historical private tracker export also decoded/re-encoded byte-identically; input not published. Core and Tracker only version string changed. No live client tests for new release.

@@ -1,4 +1,4 @@
--- Goldonos 0.2.0-dev. Manual read-only snapshots and local text sync.
+-- Goldonos 0.2.1-dev. Manual read-only snapshots and local text sync.
 local ADDON, G = ...
 local MAX_BYTES, MAX_ROWS, MAX_RECIPES, MAX_SLOTS = 200000, 500, 250, 200
 local function word(s) return type(s)=="string" and #s>0 and #s<=150 and not s:find("[%c|]") end
@@ -209,7 +209,7 @@ local function report(kind)
 end
 local function output(s) edit:ClearFocus(); edit:SetText(s); edit:SetCursorPosition(0) end
 local function refresh()
- if title then title:SetText("Goldonos 0.2.0-dev | "..(labels[tab] or "Characters")) end
+ if title then title:SetText("Goldonos 0.2.1-dev | "..(labels[tab] or "Characters")) end
  if tab~="X" then output(report(tab)) end
  if prevButton then if tab~="X" and pageCount>1 and page>1 then prevButton:Show() else prevButton:Hide() end end
  if nextButton then if tab~="X" and pageCount>1 and page<pageCount then nextButton:Show() else nextButton:Hide() end end
@@ -225,7 +225,7 @@ local function open()
  if not panel then
   panel=CreateFrame("Frame",nil,UIParent); panel:SetSize(700,570); panel:SetPoint("CENTER"); panel:SetFrameStrata("DIALOG"); panel:EnableMouse(true); panel:SetMovable(true); panel:RegisterForDrag("LeftButton"); panel:SetScript("OnDragStart",panel.StartMoving); panel:SetScript("OnDragStop",panel.StopMovingOrSizing)
   local bg=panel:CreateTexture(nil,"BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(0.06,0.07,0.09,0.97)
-  title=panel:CreateFontString(nil,"OVERLAY","GameFontNormalLarge"); title:SetPoint("TOPLEFT",15,-12); title:SetText("Goldonos 0.2.0-dev | Characters")
+  title=panel:CreateFontString(nil,"OVERLAY","GameFontNormalLarge"); title:SetPoint("TOPLEFT",15,-12); title:SetText("Goldonos 0.2.1-dev | Characters")
   local close=CreateFrame("Button",nil,panel,"UIPanelCloseButton"); close:SetPoint("TOPRIGHT"); close:SetScript("OnClick",function() panel:Hide() end)
   status=panel:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall"); status:SetPoint("TOPLEFT",15,-113); status:SetWidth(670); status:SetJustifyH("LEFT"); status:SetJustifyV("TOP"); status:SetText("Read-only. Capture buttons are manual.")
   local scroll=CreateFrame("ScrollFrame",nil,panel,"UIPanelScrollFrameTemplate"); scroll:SetPoint("TOPLEFT",16,-225); scroll:SetPoint("BOTTOMRIGHT",-35,65)
